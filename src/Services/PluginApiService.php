@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Catch\Plugin\Services;
 
 use Catch\Exceptions\FailedException;
@@ -19,7 +21,7 @@ class PluginApiService
 
     protected array $options = [
         'verify' => false,
-        'proxy' => false
+        'proxy' => ''
     ];
 
     public function __construct()
@@ -159,7 +161,7 @@ class PluginApiService
                 'timeout' => $this->timeout,
                 'read_timeout' => $this->timeout,
                 'verify' => $this->options['verify'] ?? false,
-                'proxy' => $this->options['proxy'] ?? false,
+                'proxy' => $this->options['proxy'] ?? '',
             ]);
 
             $response = $client->request('GET', $url, [

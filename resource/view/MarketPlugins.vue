@@ -1,15 +1,15 @@
 <template>
-    <div class="bg-white dark:bg-regal-dark">
+    <div class="plugin-market bg-white dark:bg-regal-dark">
         <el-alert title="插件市场插件目前只支持本地安装，安装前，请一定做好代码和数据相关备份!!!" type="warning" center show-icon />
 
         <!-- 搜索和筛选工具栏 -->
-        <div class="flex items-center gap-3 mt-5">
+        <div class="plugin-filters">
             <!-- 搜索框 -->
             <el-input
                 v-model="searchKeyword"
                 placeholder="搜索插件..."
                 clearable
-                class="!w-48"
+                class="plugin-search"
                 @input="handleSearch"
             >
                 <template #prefix>
@@ -18,7 +18,7 @@
             </el-input>
 
             <!-- 筛选器 -->
-            <el-select v-model="selectedCategory" placeholder="分类" clearable class="!w-24" @change="handleSearch">
+            <el-select v-model="selectedCategory" placeholder="分类" clearable class="plugin-filter" @change="handleSearch">
                 <el-option label="全部" value="" />
                 <el-option
                     v-for="category in categories"
@@ -28,13 +28,13 @@
                 />
             </el-select>
 
-            <el-select v-model="filterFree" placeholder="价格" clearable class="!w-24" @change="handleSearch">
+            <el-select v-model="filterFree" placeholder="价格" clearable class="plugin-filter" @change="handleSearch">
                 <el-option label="全部" value="" />
                 <el-option label="免费" :value="true" />
                 <el-option label="付费" :value="false" />
             </el-select>
 
-            <el-select v-model="filterOfficial" placeholder="来源" clearable class="!w-24" @change="handleSearch">
+            <el-select v-model="filterOfficial" placeholder="来源" clearable class="plugin-filter" @change="handleSearch">
                 <el-option label="全部" value="" />
                 <el-option label="官方" :value="true" />
                 <el-option label="第三方" :value="false" />
@@ -70,8 +70,8 @@
                     <p>暂无可用插件</p>
                 </div>
             </div>
-            <!-- 插件卡片网格 - 响应式6列布局 -->
-            <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 items-stretch">
+            <!-- 根据容器宽度自适应，最多6列 -->
+            <div v-else class="plugin-grid">
                 <el-card v-for="plugin in plugins" :key="plugin.id" shadow="never" class="plugin-card overflow-hidden h-full">
                     <!-- 顶部标题栏 -->
                     <template #header>
@@ -193,11 +193,11 @@
                             </div>-->
 
                             <!-- 操作按钮行 -->
-                            <div class="flex justify-between gap-2">
+                            <div class="plugin-actions">
                                 <!-- 已安装：更新 + 卸载按钮 -->
                                 <div v-if="plugin.is_installed">
                                     <!-- 更新按钮（有新版本时显示） -->
-                                    <div v-if="hasUpdate(plugin)">
+                                    <div v-if="hasUpdate(plugin)" class="plugin-action-group">
                                         <el-select
                                             v-model="plugin.selected_version"
                                             size="small"
@@ -237,7 +237,7 @@
                                     </span>
                                 </div>
                                 <!-- 未安装：版本选择 + 安装按钮 -->
-                                <div class="flex gap-x-2" v-if="!plugin.is_installed && plugin.versions && plugin.versions.length > 0">
+                                <div class="plugin-action-group" v-if="!plugin.is_installed && plugin.versions && plugin.versions.length > 0">
                                     <el-select
                                         v-model="plugin.selected_version"
                                         size="small"
@@ -273,7 +273,7 @@
                                 </div>
 
                                 <!-- 链接 -->
-                                <div class="flex justify-center gap-x-2 py-1">
+                                <div class="plugin-action-group">
                                     <el-link type="info" :href="plugin.detail_url" target="_blank" class="ml-auto">
                                         详情
                                     </el-link>
@@ -539,6 +539,91 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.plugin-market {
+    container: plugin-market / inline-size;
+    min-width: 0;
+}
+
+.plugin-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 16px;
+}
+
+.plugin-card {
+    min-width: 0;
+}
+
+/* 每列以280px为基准，列间距16px */
+@container plugin-market (min-width: 576px) {
+    .plugin-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container plugin-market (min-width: 872px) {
+    .plugin-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container plugin-market (min-width: 1168px) {
+    .plugin-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@container plugin-market (min-width: 1464px) {
+    .plugin-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+@container plugin-market (min-width: 1760px) {
+    .plugin-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+.plugin-filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.plugin-search {
+    width: 240px;
+    max-width: 100%;
+}
+
+.plugin-filter {
+    width: 120px;
+    max-width: 100%;
+}
+
+.plugin-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.plugin-action-group {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.plugin-actions :deep(.el-link) {
+    white-space: nowrap;
+}
+
 /* 让 el-card 高度一致 */
 :deep(.el-card) {
     display: flex;
