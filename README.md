@@ -9,7 +9,7 @@ CatchAdmin 的插件管理系统，提供插件的安装、卸载、启用、禁
 ## 安装
 
 ```bash
-composer require catchadmin/plugin
+composer require --dev catchadmin/plugin
 ```
 
 ## 生产环境
