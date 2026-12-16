@@ -67,6 +67,10 @@ class PluginInstallService
         string $type = 'library',
         string $token = ''
     ): array {
+        if (app()->isProduction()) {
+            throw new InstallFailedException('生产环境已禁用插件安装和更新');
+        }
+
         try {
             // 根据插件类型选择安装方式
             $pluginType = PluginType::tryFrom($type) ?? PluginType::Library;
@@ -412,6 +416,10 @@ class PluginInstallService
         callable $onProgress,
         callable $onLog
     ): array {
+        if (app()->isProduction()) {
+            throw new UnInstallFailedException('生产环境已禁用插件卸载');
+        }
+
         try {
             $onProgress('check', 0, '检查插件信息...');
             $pluginInfo = $this->pluginManager->get($name);

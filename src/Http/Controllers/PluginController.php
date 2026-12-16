@@ -10,7 +10,8 @@ use Catch\Plugin\Support\CollectVueDepsFile;
 use Catch\Plugin\Support\InstalledPluginManager;
 use Catch\Plugin\Support\Plugin;
 use Catch\Support\SseResponse;
-use Exception;
+use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -19,7 +20,16 @@ class PluginController extends Controller
     public function __construct(
         protected PluginApiService $pluginApi,
         protected PluginInstallService $installService
-    ) {}
+    ) {
+        // 按请求检查运行环境，避免路由缓存固化构建时的环境。
+        $this->middleware(function (Request $request, Closure $next) {
+            if (app()->isProduction()) {
+                return new JsonResponse(['message' => '生产环境已禁用插件管理'], 403);
+            }
+
+            return $next($request);
+        })->except(['entry', 'pluginView']);
+    }
 
     /**
      * 登录获取 Token
@@ -249,6 +259,11 @@ class PluginController extends Controller
      */
     public function entry($path)
     {
+        // 兼容已存在的后台菜单，生产环境只返回提示页。
+        if (app()->isProduction()) {
+            $path = 'Disabled.vue';
+        }
+
         if (! str_ends_with($path, '.vue')) {
             $path .= '.vue';
         }

@@ -1,6 +1,12 @@
 <template>
     <div class="plugin-market bg-white dark:bg-regal-dark">
-        <el-alert title="插件市场插件目前只支持本地安装，安装前，请一定做好代码和数据相关备份!!!" type="warning" center show-icon />
+        <el-alert
+            title="请勿在生产环境使用插件管理功能"
+            description="请先备份代码和数据，在本地完成插件安装、更新或卸载，测试通过后再随项目部署。"
+            type="warning"
+            :closable="false"
+            show-icon
+        />
 
         <!-- 搜索和筛选工具栏 -->
         <div class="plugin-filters">

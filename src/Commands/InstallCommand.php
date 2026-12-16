@@ -23,6 +23,11 @@ class InstallCommand extends Command
      */
     public function handle(): void
     {
+        if (app()->isProduction()) {
+            $this->warn('生产环境已禁用插件管理，跳过插件管理菜单和视图安装。');
+            return;
+        }
+
         if ($this->hasOption('view')) {
             $this->publishView();
         }

@@ -1,5 +1,9 @@
 # CatchAdmin 插件管理
 
+> [!WARNING]
+> **请勿在生产环境使用插件管理功能。**
+> 安装、更新或卸载插件可能执行第三方代码，修改项目文件和数据库。请先备份代码和数据，在本地完成变更和测试后再随项目部署。
+
 CatchAdmin 的插件管理系统，提供插件的安装、卸载、启用、禁用等功能。
 
 ## 安装
@@ -7,6 +11,12 @@ CatchAdmin 的插件管理系统，提供插件的安装、卸载、启用、禁
 ```bash
 composer require catchadmin/plugin
 ```
+
+## 生产环境
+
+Laravel 运行环境为 `APP_ENV=production` 时，插件市场和在线管理接口返回 HTTP 403，安装服务拒绝安装、更新和卸载。已安装插件的业务路由和视图仍正常加载。
+
+生产环境执行 `catch:plugin-install` 会跳过插件管理菜单和视图安装。已有菜单仅显示禁用提示。使用配置缓存的项目，修改 `APP_ENV` 后需重新执行 `php artisan config:cache`。
 
 ## 功能
 
