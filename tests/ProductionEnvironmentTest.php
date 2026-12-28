@@ -59,7 +59,7 @@ class ProductionEnvironmentTest extends TestCase
             'check-installed', 'install-stream', 'uninstall-stream',
         ];
         foreach ($paths as $path) {
-            $method = in_array($path, ['auth/login', 'auth/logout'], true) ? 'POST' : 'GET';
+            $method = in_array($path, ['auth/login', 'auth/logout', 'install-stream', 'uninstall-stream'], true) ? 'POST' : 'GET';
             $response = $router->dispatch(Request::create('/api/plugins/'.$path, $method));
             self::assertSame(403, $response->getStatusCode(), $path);
         }
@@ -90,6 +90,7 @@ class ProductionEnvironmentTest extends TestCase
         $entry = '/api/plugins/plugin/index';
         $local = $router->dispatch(Request::create($entry))->getData(true);
         self::assertSame('/index.vue', $local['entry']);
+        self::assertArrayHasKey('/usePluginStream.ts', $local['files']);
 
         $this->app->instance('env', 'production');
         $production = $router->dispatch(Request::create($entry))->getData(true);

@@ -50,7 +50,7 @@
 
 <script lang="ts" setup>
 import { computed, watch } from 'vue'
-import { useSse } from '@/composables/useSse'
+import { usePluginStream } from './usePluginStream.ts'
 import Terminal from '@/components/admin/terminal/index.vue'
 import Message from '@/support/message'
 import { PluginAuth } from './pluginAuth.ts'
@@ -72,7 +72,7 @@ const emit = defineEmits<{
 }>()
 
 // 使用 SSE composable
-const sse = useSse()
+const sse = usePluginStream()
 
 // 当前模式
 const currentMode = computed(() => props.mode || 'install')
@@ -151,9 +151,24 @@ const progressStatus = computed(() => {
     return undefined
 })
 
-// 开始安装
-const startInstall = () => {
-    if (!props.plugin) return
+const start = () => {
+    const plugin = props.plugin
+    if (!plugin) return
+    sse.reset()
+    const complete = () => {
+        sse.addLog(successText.value + '！', 'success')
+        emit('success', plugin)
+    }
+
+    if (!isInstallOrUpdate.value) {
+        const name = plugin.composer_name || plugin.mark
+        if (!name) {
+            sse.error.value = '无法获取插件包名'
+            return
+        }
+        void sse.connect('uninstall', { name }, uninstallSteps, complete)
+        return
+    }
 
     const token = PluginAuth.getToken()
     if (!token) {
@@ -161,57 +176,8 @@ const startInstall = () => {
         return
     }
 
-    // 获取插件类型
-    const pluginType = getPluginTypeString(props.plugin)
-    const steps = getInstallSteps(props.plugin)
-
-    // 使用用户选择的版本，如果没有则使用最新版本
-    const selectedVersion = props.plugin.selected_version || props.plugin.versions?.[0]?.name || ''
-
-    const params = new URLSearchParams({
-        token,
-        id: props.plugin.id,
-        name: props.plugin.mark || '',
-        version: selectedVersion,
-        type: pluginType
-    })
-
-    const url = `/api/plugins/install-stream?${params.toString()}`
-
-    sse.connect(url, {
-        steps: steps,
-        handlers: {
-            onComplete: () => {
-                sse.addLog(successText.value + '！', 'success')
-                emit('success', props.plugin!)
-            }
-        }
-    })
-}
-
-// 开始卸载
-const startUninstall = () => {
-    if (!props.plugin) return
-
-    // 卸载不需要 token，使用包名
-    const name = props.plugin.mark || ''
-    if (!name) {
-        sse.error.value = '无法获取插件包名'
-        return
-    }
-
-    const params = new URLSearchParams({ name })
-    const url = `/api/plugins/uninstall-stream?${params.toString()}`
-
-    sse.connect(url, {
-        steps: uninstallSteps,
-        handlers: {
-            onComplete: () => {
-                sse.addLog(successText.value + '！', 'success')
-                emit('success', props.plugin!)
-            }
-        }
-    })
+    const version = plugin.selected_version || plugin.versions?.[0]?.name || ''
+    void sse.connect('install', { token, id: String(plugin.id), version }, getInstallSteps(plugin), complete)
 }
 
 // 取消操作确认
@@ -247,16 +213,6 @@ const handleClose = () => {
     if (sse.isProcessing.value) return
     sse.reset()
     visible.value = false
-}
-
-// 开始执行
-const start = () => {
-    sse.reset()
-    if (isInstallOrUpdate.value) {
-        startInstall()
-    } else {
-        startUninstall()
-    }
 }
 
 // 监听显示状态

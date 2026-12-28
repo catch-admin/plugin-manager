@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Catch\Plugin\Services;
 
 use Catch\Exceptions\FailedException;
-use Catch\Plugin\Support\ComposerAuth;
+use Catch\Plugin\Support\PluginPackage;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\BadResponseException;
-use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class PluginApiService
 {
@@ -20,13 +19,14 @@ class PluginApiService
     private int $timeout = 300;
 
     protected array $options = [
-        'verify' => false,
+        'verify' => true,
+        'allow_redirects' => false,
         'proxy' => ''
     ];
 
     public function __construct()
     {
-        $this->baseUrl = config('plugin.plugin_host') . '/api';
+        $this->baseUrl = rtrim(config('plugin.plugin_host'), '/') . '/api';
     }
 
     /**
@@ -130,12 +130,65 @@ class PluginApiService
                 ->withToken($token)
                 ->get("{$this->baseUrl}/plugins", $filters);
 
-            return $response->json();
+            $result = $response->json();
+            if ($response->successful() && ($result['success'] ?? false) === true && $this->secureMarket()) {
+                foreach ($result['data']['data'] ?? [] as $plugin) {
+                    $id = (string) ($plugin['id'] ?? '');
+                    if (!PluginPackage::validId($id) || !is_string($plugin['mark'] ?? null)
+                        || !is_string($plugin['type'] ?? 'library') || !is_array($plugin['versions'] ?? null)) {
+                        continue;
+                    }
+                    // 只缓存市场返回的安装信息，不保存账号或令牌。
+                    Cache::put($this->releaseKey($id), [
+                        'name' => $plugin['mark'],
+                        'type' => $plugin['type'] ?? 'library',
+                        'versions' => array_column($plugin['versions'], 'name'),
+                    ], 1800);
+                }
+            }
+
+            return $result;
 
         } catch (\Exception $e) {
             Log::error('获取插件列表异常', ['error' => $e->getMessage()]);
             return null;
         }
+    }
+
+    private function secureMarket(): bool
+    {
+        return parse_url($this->baseUrl, PHP_URL_SCHEME) === 'https';
+    }
+
+    private function releaseKey(string $id): string
+    {
+        return 'catch.plugin.market.'.hash('sha256', $this->baseUrl).'_'.$id;
+    }
+
+    public function release(string $id, string $version): ?array
+    {
+        if (!$this->secureMarket() || !PluginPackage::validId($id) || !PluginPackage::validVersion($version)) {
+            return null;
+        }
+
+        $release = Cache::get($this->releaseKey($id));
+        if (!$release || !in_array($version, $release['versions'], true)
+            || !PluginPackage::validRelease($release['name'], $version, $id, $release['type'])) {
+            return null;
+        }
+
+        return $release;
+    }
+
+    public function validToken(string $token): bool
+    {
+        if (strlen($token) > 5464) {
+            return false;
+        }
+
+        $decoded = base64_decode($token, true);
+
+        return $decoded !== false && preg_match('/\A[!-~]{1,4096}\z/', $decoded);
     }
 
     /**
@@ -149,6 +202,11 @@ class PluginApiService
      */
     public function downloadPlugin(string $token, string $pluginId, $destination, ?string $version = null): mixed
     {
+        if (!$this->secureMarket() || !$this->validToken($token) || !PluginPackage::validId($pluginId)
+            || ($version !== null && !PluginPackage::validVersion($version))) {
+            return false;
+        }
+
         $token = base64_decode($token);
 
         try {
@@ -160,7 +218,8 @@ class PluginApiService
             $client = new Client([
                 'timeout' => $this->timeout,
                 'read_timeout' => $this->timeout,
-                'verify' => $this->options['verify'] ?? false,
+                'verify' => true,
+                'allow_redirects' => false,
                 'proxy' => $this->options['proxy'] ?? '',
             ]);
 
@@ -237,23 +296,28 @@ class PluginApiService
      *
      * @param string $token
      * @param string $pluginId
-     * @param $versionId
+     * @param string $version
      * @return bool
      * @throws ConnectionException
      */
     public function checkPermission(string $token, string $pluginId, $version): bool
     {
+        if (!$this->secureMarket() || !$this->validToken($token) || !PluginPackage::validId($pluginId)
+            || !PluginPackage::validVersion($version)) {
+            return false;
+        }
+
         $token = base64_decode($token);
 
         $response = Http::withToken($token)
             ->timeout(30)
             ->withOptions($this->options)
-            ->get("{$this->baseUrl}/plugins/{$pluginId}/verify/{$version}");
+            ->get("{$this->baseUrl}/plugins/{$pluginId}/verify/" . rawurlencode($version));
 
         if (! $response->successful()) {
             return false;
         }
 
-        return (bool) $response->json('success');
+        return $response->json('success') === true;
     }
 }

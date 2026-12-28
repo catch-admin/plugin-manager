@@ -9,6 +9,7 @@ use Catch\Plugin\Services\PluginInstallService;
 use Catch\Plugin\Support\CollectVueDepsFile;
 use Catch\Plugin\Support\InstalledPluginManager;
 use Catch\Plugin\Support\Plugin;
+use Catch\Plugin\Support\PluginPackage;
 use Catch\Support\SseResponse;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -29,6 +30,18 @@ class PluginController extends Controller
 
             return $next($request);
         })->except(['entry', 'pluginView']);
+
+        $this->middleware(function (Request $request, Closure $next) {
+            if (!$this->getLoginUser()->isSuperAdmin()) {
+                return new JsonResponse(['message' => '仅超级管理员可管理插件'], 403);
+            }
+
+            if (!$request->isMethod('POST') || !$request->isJson()) {
+                return new JsonResponse(['message' => '请使用 JSON POST 请求'], 400);
+            }
+
+            return $next($request);
+        })->only(['installStream', 'uninstallStream']);
     }
 
     /**
@@ -188,23 +201,20 @@ class PluginController extends Controller
      */
     public function installStream(Request $request)
     {
-        $token = $request->get('token');
-        $id = $request->get('id');
-        $version = $request->get('version');
-        $name = $request->get('name'); // Composer 包名
-        $type = $request->get('type', 'library'); // 插件类型
+        $token = $request->json('token');
+        $id = $request->json('id');
+        $version = $request->json('version');
+        if (!is_string($token) || !PluginPackage::validId($id) || !PluginPackage::validVersion($version)
+            || !$this->pluginApi->validToken($token)) {
+            return new JsonResponse(['message' => '插件安装参数无效'], 422);
+        }
 
-        return SseResponse::create(function (SseResponse $sse) use ($token, $id, $name, $version, $type) {
-            if (!$token) {
-                $sse->error('认证信息丢失');
-                return;
-            }
+        $release = $this->pluginApi->release($id, $version);
+        if (!$release) {
+            return new JsonResponse(['message' => '插件版本不可用，请刷新插件市场'], 422);
+        }
 
-            if (!$name) {
-                $sse->error('缺少包名信息');
-                return;
-            }
-
+        return SseResponse::create(function (SseResponse $sse) use ($token, $id, $version, $release) {
             if (!$this->pluginApi->checkPermission($token, $id, $version)) {
                 $sse->error('😭暂无安装权限, 请到官网购买该插件之后再来安装');
                 return;
@@ -213,12 +223,12 @@ class PluginController extends Controller
             $sse->log('开始安装插件...');
 
             $result = $this->installService->install(
-                $name,       // Composer 包名
+                $release['name'],
                 $version,    // 版本
                 $id,         // 插件 ID（用于记录）
                 fn($step, $percent, $message) => $sse->progress($step, $percent, $message),
                 fn($message, $type) => $sse->log($message, $type),
-                $type,       // 插件类型
+                $release['type'],
                 $token      // 认证 Token（下载时需要）
             );
 
@@ -231,14 +241,12 @@ class PluginController extends Controller
      */
     public function uninstallStream(Request $request)
     {
-        $name = $request->get('name');
+        $name = $request->json('name');
+        if (!PluginPackage::validName($name, false)) {
+            return new JsonResponse(['message' => '插件包名无效'], 422);
+        }
 
         return SseResponse::create(function (SseResponse $sse) use ($name) {
-            if (!$name) {
-                $sse->error('包名不能为空');
-                return;
-            }
-
             $sse->log('开始卸载插件...');
 
             $result = $this->installService->uninstall(

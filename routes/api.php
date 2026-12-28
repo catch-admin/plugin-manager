@@ -18,14 +18,14 @@ Route::prefix(config('catch.route.prefix') . '/plugins')->middleware(AuthMiddlew
         Route::get('categories', [PluginController::class, 'categories']);
         Route::get('/', [PluginController::class, 'index']);
 
-        // 安装/卸载（流式 SSE）
-        Route::get('install-stream', [PluginController::class, 'installStream']);
-        Route::get('uninstall-stream', [PluginController::class, 'uninstallStream']);
-
         // 已安装插件相关
         Route::get('installed', [PluginController::class, 'installed']);
         Route::get('check-installed', [PluginController::class, 'checkInstalled']);
     });
+
+    // 由后台超级管理员发起，进度通过 POST 响应流返回。
+    Route::post('install-stream', [PluginController::class, 'installStream']);
+    Route::post('uninstall-stream', [PluginController::class, 'uninstallStream']);
 
     // 其他认证路由（需要后台认证）
     Route::prefix('auth')->group(function () {

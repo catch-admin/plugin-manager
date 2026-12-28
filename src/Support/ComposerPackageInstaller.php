@@ -3,8 +3,8 @@
 namespace Catch\Plugin\Support;
 
 use Catch\Plugin\Exceptions\ComposerException;
-use Catch\Support\Terminal;
 use Illuminate\Support\Composer;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
 /**
@@ -49,10 +49,17 @@ class ComposerPackageInstaller
      */
     public function install(string $packageName, string $version, bool $dev = false, ?callable $callback = null): bool
     {
-        $package = "{$packageName}:{$version}";
+        if (!PluginPackage::validName($packageName) || strlen($version) > 200
+            || !preg_match('/\A[0-9a-zA-Z~^*<>=][0-9a-zA-Z~^*<>=!+., |@_-]*\z/', $version)) {
+            throw new ComposerException('无效的 Composer 包名或版本约束');
+        }
 
-        $devFlag = $dev ? ' --dev' : '';
-        $command = $this->findComposer() . " require {$package}{$devFlag} --ignore-platform-reqs --no-interaction --no-ansi --no-cache";
+        $command = [$this->findComposer(), 'require', '--ignore-platform-reqs', '--no-interaction', '--no-ansi', '--no-cache'];
+        if ($dev) {
+            $command[] = '--dev';
+        }
+        $command[] = '--';
+        $command[] = "{$packageName}:{$version}";
 
         try {
             return $this->runComposerCommand($command, $callback);
@@ -80,7 +87,11 @@ class ComposerPackageInstaller
      */
     public function uninstall(string $packageName, ?callable $callback = null): bool
     {
-        $command = $this->findComposer() . " remove {$packageName} --ignore-platform-reqs --no-interaction --no-ansi";
+        if (!PluginPackage::validName($packageName)) {
+            throw new ComposerException('无效的 Composer 包名');
+        }
+
+        $command = [$this->findComposer(), 'remove', '--ignore-platform-reqs', '--no-interaction', '--no-ansi', '--', $packageName];
 
         return $this->runComposerCommand($command, $callback);
     }
@@ -113,7 +124,7 @@ class ComposerPackageInstaller
      * 执行 Composer 命令（核心方法）
      * @throws ComposerException
      */
-    protected function runComposerCommand(string $command, ?callable $callback = null): bool
+    protected function runComposerCommand(array $command, ?callable $callback = null): bool
     {
         $env = [];
 
@@ -126,9 +137,10 @@ class ComposerPackageInstaller
             ]);
         }
 
-        $result = Terminal::command($command)
-            ->setProcessEnv($env)
-            ->run($callback);
+        $result = Process::forever()
+            ->path(base_path())
+            ->env($env)
+            ->run($command, $callback ? fn ($type, $output) => $callback($output, $type) : null);
 
         if (! $result->successful()) {
             if (Str::of($result->errorOutput())->contains('HTTP 401')) {

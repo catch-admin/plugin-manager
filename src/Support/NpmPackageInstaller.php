@@ -24,12 +24,7 @@ class NpmPackageInstaller
      */
     public function install(string $packageName, string $version = '', bool $dev = false, ?callable $callback = null): bool
     {
-        $package = $version ? "{$packageName}@{$version}" : $packageName;
-        $devFlag = $dev ? ' --dev' : '';
-
-        $command = "yarn add {$package}{$devFlag}";
-
-        return $this->runYarnCommand($command, $callback);
+        return $this->installMultiple([$packageName => $version], $dev, $callback);
     }
 
     /**
@@ -47,16 +42,19 @@ class NpmPackageInstaller
             return true;
         }
 
-        $packageStrings = [];
-        foreach ($packages as $name => $version) {
-            // 清理版本号（移除 ^ ~ 等前缀用于精确安装）
-            $packageStrings[] = "{$name}@{$version}";
+        $command = [$this->findYarn(), 'add'];
+        if ($dev) {
+            $command[] = '--dev';
         }
 
-        $devFlag = $dev ? ' --dev' : '';
-        $packagesArg = implode(' ', $packageStrings);
+        foreach ($packages as $name => $version) {
+            if (!$this->validName($name) || !is_string($version) || strlen($version) > 200
+                || !preg_match('/\A[0-9a-zA-Z~^*<>=!+., |_-]*\z/', $version)) {
+                throw new NpmPackageException('无效的 NPM 包名或版本约束');
+            }
 
-        $command = "yarn add {$packagesArg}{$devFlag}";
+            $command[] = $version === '' ? $name : "{$name}@{$version}";
+        }
 
         return $this->runYarnCommand($command, $callback);
     }
@@ -113,9 +111,19 @@ class NpmPackageInstaller
      */
     public function uninstall(string $packageName, ?callable $callback = null): bool
     {
-        $command = "yarn remove {$packageName}";
+        if (!$this->validName($packageName)) {
+            throw new NpmPackageException('无效的 NPM 包名');
+        }
+
+        $command = [$this->findYarn(), 'remove', $packageName];
 
         return $this->runYarnCommand($command, $callback);
+    }
+
+    private function validName(mixed $name): bool
+    {
+        return is_string($name) && strlen($name) <= 214
+            && preg_match('#\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\z#i', $name);
     }
 
     /**
@@ -194,23 +202,23 @@ class NpmPackageInstaller
     /**
      * 执行 yarn 命令（核心方法）
      *
-     * @param string $command yarn 命令
+     * @param array $command yarn 命令
      * @param callable|null $callback 输出回调
      * @return bool
      * @throws NpmPackageException
      */
-    protected function runYarnCommand(string $command, ?callable $callback = null): bool
+    protected function runYarnCommand(array $command, ?callable $callback = null): bool
     {
         try {
             $result = Terminal::command($command)->runInWeb($callback);
 
             if (!$result->successful()) {
-                throw new \RuntimeException("{$command} 执行失败");
+                throw new \RuntimeException("Yarn 执行失败");
             }
 
             return true;
         } catch (\Throwable $e) {
-            throw new NpmPackageException("{$command} 执行失败，原因: " . $e->getMessage());
+            throw new NpmPackageException("Yarn 执行失败，原因: " . $e->getMessage());
         }
     }
 

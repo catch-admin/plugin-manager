@@ -10,6 +10,7 @@ use Catch\Plugin\Support\ComposerPackageInstaller;
 use Catch\Plugin\Support\InstalledPluginManager;
 use Catch\Plugin\Support\NpmPackageInstaller;
 use Catch\Plugin\Support\PluginHookExecutor;
+use Catch\Plugin\Support\PluginPackage;
 use Catch\Plugin\Exceptions\UnInstallFailedException;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Illuminate\Support\Facades\File;
@@ -72,8 +73,10 @@ class PluginInstallService
         }
 
         try {
-            // 根据插件类型选择安装方式
-            $pluginType = PluginType::tryFrom($type) ?? PluginType::Library;
+            if (!PluginPackage::validRelease($packageName, $version, $pluginId, $type)) {
+                throw new InstallFailedException('插件安装参数无效');
+            }
+            $pluginType = PluginType::from($type);
 
             if ($pluginType->supportsComposer()) {
                 return $this->installByComposer($packageName, $version, $pluginId, $onProgress, $onLog, $token);
@@ -421,6 +424,9 @@ class PluginInstallService
         }
 
         try {
+            if (!PluginPackage::validName($name, false)) {
+                throw new UnInstallFailedException('插件包名无效');
+            }
             $onProgress('check', 0, '检查插件信息...');
             $pluginInfo = $this->pluginManager->get($name);
 
@@ -432,7 +438,7 @@ class PluginInstallService
 
             // 根据插件类型选择卸载方式
             $pluginTypeValue = $pluginInfo['type'] ?? PluginType::Library->value;
-            $pluginType = PluginType::tryFrom($pluginTypeValue) ?? PluginType::Library;
+            $pluginType = PluginType::from($pluginTypeValue);
 
             if ($pluginType->supportsComposer()) {
                 return $this->uninstallByComposer($name, $onProgress, $onLog);
