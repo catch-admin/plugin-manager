@@ -65,7 +65,9 @@ class InstallerSecurityTest extends TestCase
         $router->setCompiledRoutes($router->getRoutes()->compile());
         foreach (['install-stream', 'uninstall-stream'] as $action) {
             $url = '/api/plugins/'.$action;
-            self::assertSame(401, $router->dispatch(Request::create($url, 'POST'))->getStatusCode());
+            $request = Request::create($url, 'POST');
+            $this->app->instance('request', $request);
+            self::assertSame(401, $router->dispatch($request)->getStatusCode());
             try {
                 $router->getRoutes()->match(Request::create($url));
                 self::fail('GET matched a management route');

@@ -60,7 +60,9 @@ class ProductionEnvironmentTest extends TestCase
         ];
         foreach ($paths as $path) {
             $method = in_array($path, ['auth/login', 'auth/logout', 'install-stream', 'uninstall-stream'], true) ? 'POST' : 'GET';
-            $response = $router->dispatch(Request::create('/api/plugins/'.$path, $method));
+            $request = Request::create('/api/plugins/'.$path, $method);
+            $this->app->instance('request', $request);
+            $response = $router->dispatch($request);
             self::assertSame(403, $response->getStatusCode(), $path);
         }
     }
@@ -88,12 +90,16 @@ class ProductionEnvironmentTest extends TestCase
     {
         $router = $this->app['router'];
         $entry = '/api/plugins/plugin/index';
-        $local = $router->dispatch(Request::create($entry))->getData(true);
+        $request = Request::create($entry);
+        $this->app->instance('request', $request);
+        $local = $router->dispatch($request)->getData(true);
         self::assertSame('/index.vue', $local['entry']);
         self::assertArrayHasKey('/usePluginStream.ts', $local['files']);
 
         $this->app->instance('env', 'production');
-        $production = $router->dispatch(Request::create($entry))->getData(true);
+        $request = Request::create($entry);
+        $this->app->instance('request', $request);
+        $production = $router->dispatch($request)->getData(true);
         self::assertSame(['/Disabled.vue'], array_keys($production['files']));
         $view = $router->getRoutes()->match(Request::create('/api/plugins/example/demo/index'));
         self::assertSame([AuthMiddleware::class], $router->gatherRouteMiddleware($view));
